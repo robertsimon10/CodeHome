@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Golf Tournament Sign-In</title>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f6f8; margin:0; }
+
+    .banner {
+      background:white;
+      padding:1.2rem 1rem 0.8rem;
+      text-align:center;
+      box-shadow:0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    .banner img {
+      max-height:90px;
+      width:auto;
+      height:auto;
+      display:block;
+      margin:0 auto 0.4rem;
+    }
+
+    .event-title {
+      font-size:1.4rem;
+      font-weight:700;
+      color:#2e7d32;
+      text-align:center;
+    }
+
+    .container {
+      display:flex;
+      justify-content:center;
+      padding:1.5rem;
+    }
+
+    .card {
+      background:white;
+      padding:1.5rem;
+      border-radius:14px;
+      box-shadow:0 4px 12px rgba(0,0,0,0.1);
+      width:100%;
+      max-width:520px;
+    }
+
+    input, button {
+      width:100%;
+      padding:1rem;
+      margin-top:0.7rem;
+      border-radius:10px;
+      border:1px solid #ccc;
+      font-size:1rem;
+    }
+
+    button { background:#2e7d32; color:white; border:none; font-weight:bold; }
+
+    .list { margin-top:1rem; max-height:300px; overflow-y:auto; }
+    .entry { border-bottom:1px solid #eee; padding:0.6rem 0; }
+    .success {
+      text-align:center;
+      font-weight:700;
+      color:#2e7d32;
+      margin-top:0.7rem;
+      font-size:1.1rem;
+    }
+  </style>
+</head>
+<body>
+
+<!-- 🔰 TOP BANNER WITH CENTERED LOGO -->
+<div class="banner">
+  <img src="logo.jpg" alt="Tournament Logo" />
+  <div class="event-title">Oasis Golf Tournament Check-in</div>
+</div>
+
+<div class="container">
+  <div class="card">
+    <h2>🏌️ Player Sign-In</h2>
+
+    <input type="text" id="name" placeholder="Full Name" autofocus />
+    <input type="email" id="email" placeholder="Email Address" />
+    <input type="tel" id="phone" placeholder="Phone Number" />
+
+    <button onclick="addParticipant()">Sign In</button>
+
+    <div class="success" id="success" style="display:none;">✅ Successful Registration</div>
+    <div class="list" id="participants"></div>
+  </div>
+</div>
+
+<script>
+  const ADMIN_PASSCODE = "Oasis"; // change this
+
+  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBW45OWHm76z8Z5tucHY0vX_t6oFMRLevo",
+  authDomain: "oasissignin.firebaseapp.com",
+  projectId: "oasissignin",
+  storageBucket: "oasissignin.firebasestorage.app",
+  messagingSenderId: "238782764071",
+  appId: "1:238782764071:web:3ce1cde0229df9f2b82a02",
+  measurementId: "G-51BW2GCKR7"
+};
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  const params = new URLSearchParams(window.location.search);
+  const isAdmin = params.get("admin") === "true";
+
+if (isAdmin) {
+    const entered = prompt("Enter admin passcode");
+    if (entered !== ADMIN_PASSCODE) {
+      document.body.innerHTML = "<h2 style='text-align:center;margin-top:40px;'>Access denied</h2>";
+    } else {
+      loadAdmin();
+    }
+  
+}
+
+  async function addParticipant() {
+    if (isAdmin) return;
+
+    const name = document.getElementById('name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+
+    if (!name || !email || !phone) {
+      alert('Enter name, email and phone number');
+      return;
+    }
+
+    const success = document.getElementById('success');
+    success.style.display = 'none';
+
+    await db.collection("signins").add({
+      name,
+      email,
+      phone,
+      time: new Date()
+    });
+
+    document.getElementById('name').value = '';
+    document.getElementById('email').value = '';
+    document.getElementById('phone').value = '';
+
+    success.style.display = 'block';
+    document.getElementById('name').focus();
+    setTimeout(() => success.style.display = 'none', 2000);
+  }
+
+  function loadAdmin() {
+    document.querySelector('.card').innerHTML = `
+      <h2>Admin Dashboard</h2>
+      <input type="text" id="search" placeholder="Search players..." oninput="filterList()" />
+      <button onclick="exportCSV()">Export CSV</button>
+      <div class="list" id="adminList"></div>
+    `;
+
+    db.collection("signins").orderBy("time", "desc")
+      .onSnapshot(snapshot => {
+        window.adminData = [];
+        const list = document.getElementById('adminList');
+        list.innerHTML = "";
+
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          data.id = doc.id;
+          window.adminData.push(data);
+        });
+
+        renderAdmin(window.adminData);
+      });
+  }
+
+  function renderAdmin(data) {
+    const list = document.getElementById('adminList');
+    list.innerHTML = data.map(p => `
+      <div class="entry">
+        <strong>${p.name}</strong><br>
+        <small>${p.email} • ${p.phone}</small><br>
+        <button onclick="deleteEntry('${p.id}')">Delete</button>
+      </div>
+    `).join('');
+  }
+
+  function filterList() {
+    const term = document.getElementById('search').value.toLowerCase();
+    const filtered = window.adminData.filter(p =>
+      p.name.toLowerCase().includes(term) ||
+      p.email.toLowerCase().includes(term) ||
+      p.phone.includes(term)
+    );
+    renderAdmin(filtered);
+  }
+
+  async function deleteEntry(id) {
+    if (confirm('Delete this entry?')) {
+      await db.collection('signins').doc(id).delete();
+    }
+  }
+
+  function exportCSV() {
+    let csv = "Name,Email,Phone\n";
+    window.adminData.forEach(p => {
+      csv += `${p.name},${p.email},${p.phone}
+`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'signins.csv';
+    a.click();
+  }
+</script>
+
+</body>
+</html>
